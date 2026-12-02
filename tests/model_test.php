@@ -3,19 +3,18 @@
  * Model checks for the issue lifecycle and the data it leaves behind  (Section 13).  Owner: Pichponleur Pen.
  *
  * The lifecycle model (Figure 7.10, the README state diagram and docs/models.md) is written
- * below as data: a start state and four transitions. The reopen step in Figure 7.10 (Resolved
- * back to Assigned) is planned for v1.2 and is not in the code yet, so it is not part of the
- * model that is checked here.
+ * below as data: a start state and five transitions. The fifth, the reopen step of Figure 7.10
+ * (Resolved back to Assigned), was added to the code and to this model for Version.2 (#28).
  *
  *   1. Consistency: the states of the model are the same, in the same order, as ISSUE_STATUSES
  *      in app/src/dashboard.php and the status ENUMs in db/schema.sql, and both moves in
  *      WORKER_NEXT_STATUS are transitions of the model.
  *   2. Reachability: every state can be reached from New, Closed can be reached from every
  *      state, and Closed is the only state with no way out.
- *   3. Model against code: each of the four actions is tried in each of the five states (20 pairs),
+ *   3. Model against code: each of the five actions is tried in each of the five states (25 pairs),
  *      and the code must allow exactly the transitions of the model.
  *   4. Invariants: rules from docs/models.md that must hold for every issue in the database,
- *      including the 20 issues made in part 3.
+ *      including the 25 issues made in part 3.
  *
  * Run from the project root, after importing db/schema.sql and db/seed.sql:
  *     php tests/model_test.php
@@ -36,6 +35,7 @@ const MODEL_TRANSITIONS = [
     'start'   => ['Assigned', 'In-progress'],  // update_issue_status(), the assigned worker (UC4, FR4)
     'resolve' => ['In-progress', 'Resolved'],  // update_issue_status() with a note (UC4, FR4)
     'close'   => ['Resolved', 'Closed'],       // close_issue(), supervisor (FR12)
+    'reopen'  => ['Resolved', 'Assigned'],     // reopen_issue() with a reason, supervisor (Figure 7.10)
 ];
 
 $failures = 0;
@@ -116,6 +116,8 @@ function run_action(PDO $pdo, string $action, int $issueId, array $people, int $
                 return update_issue_status($pdo, $issueId, $people['staff'], 'Resolved', 'Fixed during the model test.');
             case 'close':
                 return close_issue($pdo, $issueId, $people['supervisor']);
+            case 'reopen':
+                return reopen_issue($pdo, $issueId, $people['supervisor'], 'The problem is still there (model test).');
         }
     } catch (InvalidArgumentException $ex) {
         return false;
@@ -193,7 +195,7 @@ check('Closed is the only state with no way out', ['Closed'], $noWayOut);
 
 $pdo->beginTransaction();
 try {
-    // 3. Model against code: every action in every state (20 pairs).
+    // 3. Model against code: every action in every state (25 pairs).
     $people = [
         'supervisor' => make_user($pdo, 'Model Test Supervisor', 'supervisor'),
         'staff'      => make_user($pdo, 'Model Test Worker', 'staff'),
@@ -269,6 +271,13 @@ try {
         fn (string $ref): bool => !preg_match(TRACKING_REF_PATTERN, $ref)
     ));
     check('invariant: every tracking reference has the form CIR-YYYY-NNNN', [], $badRefs);
+
+    check('invariant: an issue has one assignment for each time it became Assigned (assigned or reopened)', [],
+        violations($pdo,
+            "SELECT i.tracking_ref FROM issues i
+              WHERE (SELECT COUNT(*) FROM assignments a WHERE a.issue_id = i.id)
+                 <> (SELECT COUNT(*) FROM status_history h WHERE h.issue_id = i.id AND h.new_status = 'Assigned')
+              ORDER BY i.tracking_ref"));
 } finally {
     $pdo->rollBack();
 }

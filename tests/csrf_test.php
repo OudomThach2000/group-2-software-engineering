@@ -125,7 +125,7 @@ foreach ($files as $file) {
         check("$name: checks the token before it reads a POST", true, str_contains($source, 'reject_forged_post();'));
     }
 }
-check('all seven POST forms were found (login, register, submit, assign, close, update, log out)', 7, $forms);
+check('all eight POST forms were found (login, register, submit, assign, close, reopen, update, log out)', 8, $forms);
 
 $logout = file_get_contents("$root/app/public/logout.php");
 check('logout.php logs out only on a POST', 1,
