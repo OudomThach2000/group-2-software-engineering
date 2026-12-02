@@ -101,8 +101,11 @@ group-2-software-engineering/
    ```
 4. Copy `app/config.example.php` to `app/config.php` and set your DB user/password.
 5. Open the site (e.g. `http://localhost/`). Report and track pages work without an account; staff and
-   supervisor pages require logging in. To make a supervisor: register an account, then
+   supervisor pages require logging in. To make a supervisor: register an account, open its activation link
+   (Version.2 writes it to `app/logs/notifications.log`), then
    `UPDATE users SET role='supervisor' WHERE email='you@example.com';`.
+6. A database created before Version.2 needs `db/migrations/002_login_attempts.sql` and
+   `003_email_activation.sql` once (see `db/migrations/README.md`), or a fresh import of `db/schema.sql`.
 
 ## Tests
 
@@ -110,17 +113,25 @@ Plain PHP scripts, no framework. Run them from the project root against a freshl
 `db/schema.sql` + `db/seed.sql` (they expect exactly the sample data):
 
 ```
+php tests/activation_test.php     # #8: new accounts are activated by a one time link; register reveals no account
+php tests/auth_test.php           # UC6: registration rules, password hashing, login, role landing pages
 php tests/csrf_test.php           # #11: anti forgery token on every POST form; log out needs a POST
 php tests/dashboard_test.php      # UC5: status counts, category counts, average resolution time
-php tests/issues_test.php         # UC1/UC3/UC4: submit, triage, start, resolve, close, audit trail
-php tests/notify_test.php         # UC7: recipient, channel, wording, delivery, failures, retry
-php tests/auth_test.php           # UC6: registration rules, password hashing, login, role landing pages
 php tests/error_messages_test.php # #9: no developer message on any page; short message when MySQL is down
+php tests/issues_test.php         # UC1/UC3/UC4: submit, triage, start, resolve, close, audit trail
+php tests/login_limit_test.php    # #10: 5 failed logins for one email lock it for 15 minutes
+php tests/model_test.php          # the lifecycle model against the code, and the data invariants (docs/models.md)
+php tests/notify_integration_test.php # UC7: each status change of a real issue queues the right notification
+php tests/notify_test.php         # UC7: recipient, channel, wording, delivery, failures, retry
+php tests/session_test.php        # UC6: session cookie, timeout, log out
+php tests/tracking_test.php       # UC2: tracking reference, history in date order, no private data shown
 php tests/run_tests.php           # all of the above, each in its own process, one overall result
 ```
 
 Each check prints `PASS` or `FAIL`; the script exits with code 1 if any check fails.
-`issues_test.php`, `notify_test.php` and `auth_test.php` run inside a transaction that is rolled back, so they leave the data unchanged.
+The scripts that write to the database run inside a transaction that is rolled back, so they leave the data unchanged.
+Mutation testing (`bash tests/mutation/mutate.sh tests/mutation/*.txt`) plants one fault at a time from the lists in
+`tests/mutation` and checks that the tests catch every one.
 
 On GitHub, every pull request to `main` and every push to `main` runs the same checks on a clean machine with
 PHP 8.2 and MariaDB 10.11 (`.github/workflows/quality.yml`): `php -l` on every PHP file, every test script on a
@@ -139,6 +150,10 @@ php -S localhost:8000 -t app/public
 PHP needs the `pdo_mysql`, `mbstring` and `fileinfo` extensions. To accept photos up to the 5 MB the form
 promises, set `upload_max_filesize = 5M` in `php.ini`.
 
+0. **Register and log in (UC6, #8, #10):** open `http://localhost:8000/register.php`. Whatever the email, the page
+   says that an activation link was sent, so it does not reveal who has an account. The link is written to
+   `app/logs/notifications.log`; open it to activate the account, then log in. After 5 wrong passwords for one
+   email, the login page refuses that email for 15 minutes.
 1. **Submit (UC1):** open `http://localhost:8000/submit.php`, fill in the form and put an email address or phone
    number in *Contact for updates*, otherwise no notification can be queued. Keep the tracking reference shown
    (for example `CIR-2026-0005`).
