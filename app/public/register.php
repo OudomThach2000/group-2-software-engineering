@@ -1,8 +1,12 @@
 <?php
 /**
  * UC6 Register  (FR7, NFR2, NFR3).  Owner: Sethouday Prum.
- * Creates a resident account and logs it in. A supervisor promotes staff later.
- * The rules live in validate_registration() / register_user() in app/includes/auth.php.
+ * Creates an inactive resident account and sends its activation link (#8). A supervisor
+ * promotes staff later. The rules live in validate_registration() and
+ * register_and_send_link() in app/includes/auth.php.
+ *
+ * The page shows the same message whether or not the email already has an account, so it
+ * does not reveal which emails are registered (#8, NFR3).
  */
 require_once __DIR__ . '/../includes/auth.php';
 reject_forged_post();   // #11: a POST must carry this session's token
@@ -12,9 +16,14 @@ if ($u = current_user()) {
     exit;
 }
 
+/** The only answer to a valid form, whatever the email (#8). */
+const LINK_SENT_MESSAGE = 'If this email can be used, we have sent an activation link to it. '
+                        . 'Please open the link to activate your account, then log in.';
+
 $input  = ['name' => '', 'email' => ''];
 $errors = [];
 $error  = null;
+$sent   = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $input = [
         'name'     => trim((string)($_POST['name'] ?? '')),
@@ -24,15 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors = validate_registration($input);
     if (!$errors) {
         try {
-            $pdo    = db();
-            $userId = register_user($pdo, $input);
-            if ($userId === null) {
-                $errors['email'] = 'An account with this email already exists. Try logging in instead.';
-            } else {
-                login_user(['id' => $userId, 'name' => $input['name'], 'role' => 'resident']);
-                header('Location: ' . home_for_role('resident'));
-                exit;
-            }
+            register_and_send_link(db(), $input, 'send_activation_link');
+            $sent = true;
         } catch (PDOException $ex) {
             error_log('register.php: ' . $ex->getMessage());
             $error = 'Sorry, we could not create your account. Please try again.';
@@ -52,6 +54,10 @@ function field_error(array $errors, string $field): string
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <h1>Create an account</h1>
+<?php if ($sent): ?>
+<p class="ok" role="status"><?= htmlspecialchars(LINK_SENT_MESSAGE) ?></p>
+<p><a href="/login.php">Log in</a></p>
+<?php else: ?>
 <p class="muted">An account lets you see all your reports in one place. You can report and track an issue without one.</p>
 <?php if ($error): ?><p class="error" role="alert"><?= htmlspecialchars($error) ?></p><?php endif; ?>
 <form method="post" class="form" data-submit-once>
@@ -74,4 +80,5 @@ require_once __DIR__ . '/../includes/header.php';
   <button type="submit" data-busy-text="Creating account…">Register</button>
 </form>
 <p>Already have an account? <a href="/login.php">Log in</a></p>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
