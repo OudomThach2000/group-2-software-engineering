@@ -2,8 +2,10 @@
 /**
  * Issue lifecycle  (UC1, UC3, UC4; FR1-FR4, FR8, FR9, FR12, FR16).  Owner: Oudom Thach.
  *
- * The rules for submitting, assigning, updating and closing an issue. They live here,
+ * The rules for submitting, assigning, updating, closing and reopening an issue. They live here,
  * apart from the pages, so tests/issues_test.php can check them without a login or HTML.
+ * reopen_issue() was added by Pichponleur Pen for Version.2 (#28) and is checked by
+ * tests/reopen_test.php.
  *
  * Every status change is a conditional UPDATE that only succeeds while the issue is still
  * in the status we expect, so two users acting on the same issue cannot overwrite each
@@ -215,6 +217,41 @@ function close_issue(PDO $pdo, int $issueId, int $supervisorId, ?string $note = 
             return false;
         }
         add_status_history($pdo, $issueId, 'Resolved', 'Closed', $supervisorId, $note !== '' ? $note : 'Closed by supervisor');
+        return true;
+    });
+}
+
+/**
+ * Reopening (Figure 7.10; "Reopen" in the glossary): the supervisor finds that the problem
+ * persists and sends a Resolved issue back to the worker who resolved it. The issue is Assigned
+ * again and resolved_at is cleared. The reason is required: it becomes the instructions of a new
+ * assignment to the same worker and the note of the history entry, so the worker and the
+ * resident both see why. Returns false if the issue is no longer Resolved (another supervisor
+ * closed or reopened it first).
+ */
+function reopen_issue(PDO $pdo, int $issueId, int $supervisorId, string $reason): bool
+{
+    $reason = trim($reason);
+    if ($reason === '') {
+        throw new InvalidArgumentException('Please say why the issue is being reopened.');
+    }
+
+    return run_in_transaction($pdo, function () use ($pdo, $issueId, $supervisorId, $reason): bool {
+        $stmt = $pdo->prepare(
+            "UPDATE issues SET status = 'Assigned', resolved_at = NULL
+              WHERE id = ? AND status = 'Resolved'"
+        );
+        $stmt->execute([$issueId]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        // A copy of the latest assignment, made now by the supervisor, with the reason as the instructions.
+        $pdo->prepare(
+            'INSERT INTO assignments (issue_id, assigned_to_user_id, assigned_by_user_id, note)
+             SELECT issue_id, assigned_to_user_id, ?, ? FROM assignments
+              WHERE issue_id = ? ORDER BY id DESC LIMIT 1'
+        )->execute([$supervisorId, $reason, $issueId]);
+        add_status_history($pdo, $issueId, 'Resolved', 'Assigned', $supervisorId, $reason);
         return true;
     });
 }
