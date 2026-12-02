@@ -7,6 +7,7 @@
 --   SOURCE db/schema.sql;      -- then optionally: SOURCE db/seed.sql;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS status_history;
 DROP TABLE IF EXISTS assignments;
@@ -22,6 +23,11 @@ CREATE TABLE users (
   email         VARCHAR(190) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,          -- bcrypt via PHP password_hash(); never store plain text
   role          ENUM('resident','staff','supervisor') NOT NULL DEFAULT 'resident',
+  -- Email activation (#8): a new account stays inactive until its link is opened. Only a
+  -- SHA-256 hash of the link's token is stored, and the link expires.
+  active                TINYINT(1) NOT NULL DEFAULT 1,
+  activation_token_hash CHAR(64)   NULL UNIQUE,
+  activation_expires    DATETIME   NULL,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -100,4 +106,14 @@ CREATE TABLE notifications (
   CONSTRAINT fk_notify_issue FOREIGN KEY (issue_id) REFERENCES issues(id) ON DELETE CASCADE,
   INDEX idx_notify_issue  (issue_id),
   INDEX idx_notify_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Failed logins  (#10, NFR3): after LOGIN_MAX_FAILURES failures for one email within
+-- LOGIN_LOCK_MINUTES (app/includes/auth.php), further attempts are refused for a while.
+-- The email may not belong to any account, so there is no foreign key.
+CREATE TABLE login_attempts (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  email        VARCHAR(190) NOT NULL,             -- trimmed and in lower case, as typed
+  attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_login_attempts_email (email, attempted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
