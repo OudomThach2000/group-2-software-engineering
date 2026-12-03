@@ -6,6 +6,8 @@
  * from app/includes/auth.php: the registration rules (including a Khmer name), that only
  * a password hash is stored, that login ignores the letter case of the email, that wrong
  * passwords and unknown emails are refused, and that each role is sent to the right page.
+ * The login limit (#10) and email activation (#8) have their own scripts,
+ * tests/login_limit_test.php and tests/activation_test.php.
  *
  * Run from the project root, after importing db/schema.sql and db/seed.sql:
  *     php tests/auth_test.php
@@ -97,12 +99,13 @@ try {
     $userId = register_user($pdo, $khmer);
     check('registering returns the new account id', true, is_int($userId) && $userId > 0);
 
-    $stmt = $pdo->prepare('SELECT name, email, password_hash, role FROM users WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT name, email, password_hash, role, active FROM users WHERE id = ?');
     $stmt->execute([$userId]);
     $row = $stmt->fetch();
     check('the Khmer name is stored unchanged', 'សុខា ចាន់', $row['name']);
     check('the email is stored trimmed and in lower case', 'sokha@auth-test.example', $row['email']);
     check('a new account is a resident', 'resident', $row['role']);
+    check('a new account is inactive until its link is opened (#8)', 0, (int)$row['active']);
     check('the password is not stored as plain text', false, strpos($row['password_hash'], 'correct horse') !== false);
     check('the stored hash matches the password', true, password_verify('correct horse', $row['password_hash']));
 
@@ -111,8 +114,11 @@ try {
         register_user($pdo, ['email' => 'SOKHA@auth-test.example'] + $valid));
     check_rejected('refuses input that failed validation', fn() => register_user($pdo, ['password' => 'short'] + $valid));
 
-    // 4. Logging in.
+    // 4. Logging in. A new account logs in only after its activation link is opened (#8).
     $expected = ['id' => $userId, 'name' => 'សុខា ចាន់', 'role' => 'resident'];
+    check('the right password does not log in before activation (#8)', null,
+        attempt_login($pdo, 'sokha@auth-test.example', 'correct horse'));
+    check('the activation link activates the account', true, activate_account($pdo, create_activation_token($pdo, $userId)));
     check('the right email and password log in', $expected, attempt_login($pdo, 'sokha@auth-test.example', 'correct horse'));
     check('login works whatever the letter case of the email', $expected,
         attempt_login($pdo, '  SOKHA@Auth-Test.EXAMPLE', 'correct horse'));

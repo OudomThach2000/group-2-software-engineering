@@ -11,6 +11,8 @@
  *   csrf_field()      the hidden token that every POST form includes (#11)
  *   reject_forged_post()  stops a POST without this session's token, before the page acts
  * Registration lives here too: validate_registration() and register_user().
+ * Version.2 adds the login limit (#10: login_is_locked(), record_failed_login()) and email
+ * activation (#8: register_and_send_link(), activate_account()).
  *
  * Pages depend only on these functions, never on how sessions or password hashes work.
  * attempt_login() and register_user() do not touch the session, so tests/auth_test.php
@@ -24,6 +26,10 @@ const SESSION_FILE_SECONDS    = 8 * 60 * 60;   // keep a session's file (and its
 const MIN_PASSWORD_LENGTH     = 8;
 const MAX_NAME_LENGTH         = 120;       // same as users.name
 const MAX_EMAIL_LENGTH        = 190;       // same as users.email
+const LOGIN_MAX_FAILURES      = 5;         // failed logins for one email before it is locked (#10)
+const LOGIN_LOCK_MINUTES      = 15;        // how long failures count, and so how long a lock lasts (#10)
+const ACTIVATION_HOURS        = 24;        // how long an activation link works (#8)
+const ACTIVATION_LOG          = __DIR__ . '/../logs/notifications.log';   // where links are "sent" (#8)
 
 /** Where each role lands after logging in. A new role means one new row. */
 const ROLE_HOME = [
@@ -128,6 +134,7 @@ function validate_registration(array $input): array
  * Creates a resident account and returns its id. Only the password hash is stored.
  * $input must already have passed validate_registration(). Returns null when the email
  * is already registered. A supervisor promotes staff later by changing the role.
+ * The new account is inactive until its activation link is opened (#8).
  */
 function register_user(PDO $pdo, array $input): ?int
 {
@@ -139,10 +146,11 @@ function register_user(PDO $pdo, array $input): ?int
     $stmt = $pdo->prepare('SELECT 1 FROM users WHERE email = ?');
     $stmt->execute([$email]);
     if ($stmt->fetchColumn()) {
+        password_hash($input['password'], PASSWORD_DEFAULT);   // as slow as a new account, so timing reveals nothing (#8)
         return null;
     }
     try {
-        $pdo->prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)')
+        $pdo->prepare('INSERT INTO users (name, email, password_hash, active) VALUES (?, ?, ?, 0)')
             ->execute([trim($input['name']), $email, password_hash($input['password'], PASSWORD_DEFAULT)]);
     } catch (PDOException $ex) {
         if ($ex->getCode() === '23000') {   // someone registered the same email a moment ago
@@ -155,27 +163,147 @@ function register_user(PDO $pdo, array $input): ?int
 
 /**
  * Checks an email and password. Returns the user ['id','name','role'], or null for an
- * unknown email or a wrong password alike, so the page cannot tell them apart.
+ * unknown email, a wrong password, a locked email (#10) or an account that is not activated
+ * yet (#8) alike, so the page cannot tell them apart.
  * Upgrades the stored hash when PHP's default hashing standard has changed.
  */
 function attempt_login(PDO $pdo, string $email, string $password): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, name, role, password_hash FROM users WHERE email = ?');
-    $stmt->execute([normalise_email($email)]);
+    $email = normalise_email($email);
+    if (login_is_locked($pdo, $email)) {
+        password_verify($password, DUMMY_PASSWORD_HASH);   // a locked email takes as long as any attempt
+        return null;
+    }
+    $stmt = $pdo->prepare('SELECT id, name, role, password_hash, active FROM users WHERE email = ?');
+    $stmt->execute([$email]);
     $row = $stmt->fetch();
 
     if (!$row) {
         password_verify($password, DUMMY_PASSWORD_HASH);
+        record_failed_login($pdo, $email);
         return null;
     }
     if (!password_verify($password, $row['password_hash'])) {
+        record_failed_login($pdo, $email);
         return null;
+    }
+    if ((int)$row['active'] !== 1) {
+        return null;   // #8: the right password, but the activation link has not been opened yet
     }
     if (password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT)) {
         $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
             ->execute([password_hash($password, PASSWORD_DEFAULT), $row['id']]);
     }
+    clear_failed_logins($pdo, $email);
     return ['id' => (int)$row['id'], 'name' => $row['name'], 'role' => $row['role']];
+}
+
+/*
+ * Login limit (#10, NFR3). Every failed login is recorded against the email that was typed,
+ * whether or not an account has it. When an email has LOGIN_MAX_FAILURES failures in the
+ * last LOGIN_LOCK_MINUTES minutes, further attempts are refused, even with the right
+ * password, until the oldest of them is that old. Refused attempts are not recorded, so a
+ * lock always ends. A successful login clears the email's failures.
+ */
+
+/** Failed logins for this email in the last LOGIN_LOCK_MINUTES minutes. */
+function failed_login_count(PDO $pdo, string $email): int
+{
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts
+                            WHERE email = ? AND attempted_at > NOW() - INTERVAL ' . (int)LOGIN_LOCK_MINUTES . ' MINUTE');
+    $stmt->execute([normalise_email($email)]);
+    return (int)$stmt->fetchColumn();
+}
+
+/** True when this email has too many recent failures, so login.php refuses the attempt. */
+function login_is_locked(PDO $pdo, string $email): bool
+{
+    return failed_login_count($pdo, $email) >= LOGIN_MAX_FAILURES;
+}
+
+/** Records one failed login, and forgets failures older than a day so the table stays small. */
+function record_failed_login(PDO $pdo, string $email): void
+{
+    $pdo->prepare('INSERT INTO login_attempts (email) VALUES (?)')->execute([normalise_email($email)]);
+    $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY');
+}
+
+/** Forgets the failures of an email after a successful login. */
+function clear_failed_logins(PDO $pdo, string $email): void
+{
+    $pdo->prepare('DELETE FROM login_attempts WHERE email = ?')->execute([normalise_email($email)]);
+}
+
+/*
+ * Email activation (#8, NFR3). register.php shows the same message whether or not the email
+ * is registered, so the page no longer reveals who has an account. Proof of the email comes
+ * from a link with a random token: only its SHA-256 hash is stored, it works once, and it
+ * expires after ACTIVATION_HOURS. Version.2 has no mail server, so, like the issue
+ * notifications, the link is written to app/logs/notifications.log.
+ */
+
+/** The id of an account that was registered but never activated, or null. */
+function inactive_account_id(PDO $pdo, string $email): ?int
+{
+    $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ? AND active = 0');
+    $stmt->execute([normalise_email($email)]);
+    $id = $stmt->fetchColumn();
+    return $id === false ? null : (int)$id;
+}
+
+/** Gives an inactive account a new activation token and returns it; the database keeps only its hash. */
+function create_activation_token(PDO $pdo, int $userId): string
+{
+    $token = bin2hex(random_bytes(32));
+    $pdo->prepare('UPDATE users SET activation_token_hash = ?,
+                          activation_expires = NOW() + INTERVAL ' . (int)ACTIVATION_HOURS . ' HOUR
+                    WHERE id = ? AND active = 0')
+        ->execute([hash('sha256', $token), $userId]);
+    return $token;
+}
+
+/** Activates the account behind $token once. False for a wrong, used or expired token. */
+function activate_account(PDO $pdo, string $token): bool
+{
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) {
+        return false;
+    }
+    $stmt = $pdo->prepare('UPDATE users SET active = 1, activation_token_hash = NULL, activation_expires = NULL
+                            WHERE activation_token_hash = ? AND active = 0 AND activation_expires > NOW()');
+    $stmt->execute([hash('sha256', $token)]);
+    return $stmt->rowCount() === 1;
+}
+
+/** The link that activates an account, on the site the visitor is using. */
+function activation_url(string $token): string
+{
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/activate.php?token=' . $token;
+}
+
+/** Stand-in for a mail provider: appends the activation link to the notification log. */
+function send_activation_link(string $email, string $link): bool
+{
+    $dir = dirname(ACTIVATION_LOG);
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        return false;
+    }
+    $line = sprintf("[%s] EMAIL to %s: Activate your account: %s\n", date('Y-m-d H:i:s'), $email, $link);
+    return file_put_contents(ACTIVATION_LOG, $line, FILE_APPEND | LOCK_EX) !== false;
+}
+
+/**
+ * What register.php does with valid input (#8). A new email gets an inactive account and an
+ * activation link; an email that was registered but never activated gets a new link; an email
+ * with an active account gets nothing. Nothing is returned, so the page shows the same message
+ * in every case. $send(string $email, string $link) delivers the link.
+ */
+function register_and_send_link(PDO $pdo, array $input, callable $send): void
+{
+    $userId = register_user($pdo, $input) ?? inactive_account_id($pdo, $input['email']);
+    if ($userId !== null) {
+        $send(normalise_email($input['email']), activation_url(create_activation_token($pdo, $userId)));
+    }
 }
 
 /** Starts the session for $user. A new session id is issued to prevent session fixation. */

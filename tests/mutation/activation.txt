@@ -1,0 +1,13 @@
+# file: app/includes/auth.php
+# test: tests/activation_test.php
+# Email activation (#8), added for Version.2 by Pichponleur Pen.
+V1|a new account is active at once|s/VALUES \(\?, \?, \?, 0\)/VALUES (?, ?, ?, 1)/
+V2|an inactive account can log in|s/if \(\(int\)\$row\['active'\] !== 1\) \{\n\s*return null;[^\n]*\n\s*\}//
+V3|the token is stored in plain text|s/->execute\(\[hash\('sha256', \$token\), \$userId\]\);/->execute([\$token, \$userId]);/
+V4|a link never expires|s/ AND activation_expires > NOW\(\)//
+V5|the token hash is kept after use|s/SET active = 1, activation_token_hash = NULL, activation_expires = NULL/SET active = 1/
+V6|an active account is sent a link|s/WHERE email = \? AND active = 0'/WHERE email = ?'/
+V7|a link works for 1 hour instead of 24|s/const ACTIVATION_HOURS        = 24;/const ACTIVATION_HOURS        = 1;/
+V8|the link points to the wrong parameter|s/\/activate\.php\?token=/\/activate.php?t=/
+V9|the link is sent to the email as typed|s/\$send\(normalise_email\(\$input\['email'\]\), /\$send(\$input['email'], /
+V10|a short activation token of 2 random bytes|s/\$token = bin2hex\(random_bytes\(32\)\);/\$token = bin2hex(random_bytes(2));/

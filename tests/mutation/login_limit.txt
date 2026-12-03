@@ -1,0 +1,13 @@
+# file: app/includes/auth.php
+# test: tests/login_limit_test.php
+# The login limit (#10), added for Version.2 by Pichponleur Pen.
+L1|limit of 6 failures instead of 5|s/const LOGIN_MAX_FAILURES      = 5;/const LOGIN_MAX_FAILURES      = 6;/
+L2|failures count for 1 minute instead of 15|s/const LOGIN_LOCK_MINUTES      = 15;/const LOGIN_LOCK_MINUTES      = 1;/
+L3|lock starts one failure late|s/>= LOGIN_MAX_FAILURES/> LOGIN_MAX_FAILURES/
+L4|a locked email is not refused|s/if \(login_is_locked\(\$pdo, \$email\)\) \{\n\s*password_verify\(\$password, DUMMY_PASSWORD_HASH\);[^\n]*\n\s*return null;\n\s*\}//
+L5|failures not cleared after a successful login|s/\n\s*clear_failed_logins\(\$pdo, \$email\);\n/\n/
+L6|failures for an unknown email not counted|s/(password_verify\(\$password, DUMMY_PASSWORD_HASH\);\n\s*)record_failed_login\(\$pdo, \$email\);/$1/
+L7|failures for a wrong password not counted|s/(if \(!password_verify\(\$password, \$row\['password_hash'\]\)\) \{\n\s*)record_failed_login\(\$pdo, \$email\);/$1/
+L8|old failures still counted|s/ AND attempted_at > NOW\(\) - INTERVAL ' \. \(int\)LOGIN_LOCK_MINUTES \. ' MINUTE//
+L9|failures older than a day never deleted|s/\n\s*\$pdo->exec\('DELETE FROM login_attempts WHERE attempted_at < NOW\(\) - INTERVAL 1 DAY'\);//
+L10|letter case of the email avoids the lock|s/(FROM login_attempts\n[^\n]*\n\s*)\$stmt->execute\(\[normalise_email\(\$email\)\]\);/$1\$stmt->execute([\$email]);/
