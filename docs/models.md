@@ -35,6 +35,7 @@ The functions are in app/src/issues.php. When a precondition does not hold, the 
 | assign_issue() (UC3) | The issue is New. The priority is one of PRIORITIES. | The issue is Assigned, with its category and priority set, one assignment and one history entry (New to Assigned). |
 | update_issue_status() (UC4) | The issue is Assigned (to start) or In-progress (to resolve). The caller holds the latest assignment. A note is given to resolve. | The issue has moved one step, resolved_at is set when it becomes Resolved, and there is one more history entry. |
 | close_issue() (FR12) | The issue is Resolved. | The issue is Closed, with one history entry (Resolved to Closed). |
+| reopen_issue() (Figure 7.10) | The issue is Resolved. A reason is given. | The issue is Assigned again and resolved_at is cleared. There is one more assignment, to the same worker, made by the supervisor, with the reason as the instructions, and one more history entry (Resolved to Assigned, with the reason). |
 
 Invariants: these rules hold for every issue before and after every operation. tests/model_test.php checks them for every issue in the database.
 
@@ -45,11 +46,12 @@ Invariants: these rules hold for every issue before and after every operation. t
 5. An issue has an assignment exactly when it has left New.
 6. A priority is set exactly when the issue has left New.
 7. Every tracking reference has the form CIR-YYYY-NNNN (and the schema keeps it unique).
+8. An issue has one assignment for each time it became Assigned, by assign_issue() or by reopen_issue().
 
 ## 3. Known gaps
 
-- Reopen: Figure 7.10 has a reopen step (Resolved back to Assigned), but the requirements, the code, the README state diagram and the 9.3 table do not. It is planned for v1.2. Until then, the model checked by tests/model_test.php leaves it out.
-- Reassignment: the class diagram allows several assignments per issue, but assign_issue() only assigns a New issue, so today each issue has at most one assignment.
+- Reassignment: the class diagram allows several assignments per issue. assign_issue() only assigns a New issue, and reopen_issue() adds an assignment to the same worker, so the worker of an issue cannot be changed yet.
+- Reopen: the code, the README state diagram and tests/model_test.php have the reopen step of Figure 7.10 since Version.2 (#28), but the requirements and the 9.3 table of the proposal do not list it yet.
 - The use case matrix (4.3.3) covers FR1 to FR7. FR8 to FR17 are not in any use case.
 - FR10 (duplicates) and FR11 (rejection) are not part of the lifecycle. FR11 would need one more state in the schema and in Figure 7.10.
 - We have no data flow diagram.

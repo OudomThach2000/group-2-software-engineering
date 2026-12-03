@@ -1,0 +1,11 @@
+# file: app/src/issues.php
+# test: tests/reopen_test.php
+R1|any issue that is not Closed can be reopened|s/resolved_at = NULL\n(\s*)WHERE id = \? AND status = 'Resolved'/resolved_at = NULL\n$1WHERE id = ? AND status <> 'Closed'/
+R2|resolved_at is kept after a reopen|s/SET status = 'Assigned', resolved_at = NULL/SET status = 'Assigned'/
+R3|a reopened issue goes back to New|s/SET status = 'Assigned', resolved_at = NULL/SET status = 'New', resolved_at = NULL/
+R4|no reason needed|s/if \(\$reason === ''\) \{/if (false) {/
+R5|the reason is not trimmed|s/\$reason = trim\(\$reason\);/\$reason = (string)\$reason;/
+R6|no new assignment, so the worker never sees the reason|s/\$pdo->prepare\(\n\s*'INSERT INTO assignments \(issue_id, assigned_to_user_id, assigned_by_user_id, note\)\n\s*SELECT[^;]*;//
+R7|the issue goes back to the supervisor who first assigned it, not to the worker|s/SELECT issue_id, assigned_to_user_id, \?, \? FROM assignments/SELECT issue_id, assigned_by_user_id, ?, ? FROM assignments/
+R8|the reason is not saved in the history|s/'Resolved', 'Assigned', \$supervisorId, \$reason\)/'Resolved', 'Assigned', \$supervisorId, null)/
+R9|no history entry for the reopen|s/\n\s*add_status_history\(\$pdo, \$issueId, 'Resolved', 'Assigned'[^;]*;//

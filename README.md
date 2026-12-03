@@ -83,6 +83,7 @@ group-2-software-engineering/
 | UC3 Triage & assign     | `app/public/supervisor/triage.php` → `assign_issue()`                     | Oudom |
 | UC4 Update / resolve    | `app/public/staff/issues.php` → `update_issue_status()`                   | Oudom |
 | Close a resolved issue  | `app/public/supervisor/triage.php` → `close_issue()`                      | Oudom |
+| Reopen a resolved issue | `app/public/supervisor/triage.php` → `reopen_issue()`                     | Pichponleur (Version.2) |
 | UC5 Dashboard           | `app/public/supervisor/dashboard.php` | Pichponleur |
 | UC6 Register / log in   | `app/public/login.php`, `register.php`| Sethouday |
 | UC7 Notify resident     | `app/src/notify.php`, `scripts/send_notifications.php` | Oudom; integration test Rolando |
@@ -147,6 +148,8 @@ promises, set `upload_max_filesize = 5M` in `php.ini`.
 3. **Start and resolve (UC4):** log in as `staff@example.com`, open *My issues*, press *Start work*, then
    *Mark as resolved* with a note (a note is required to resolve).
 4. **Close:** log in as the supervisor again and close the issue under *Resolved, waiting to be closed*.
+   If the problem persists, give a reason and press *Reopen issue* instead: the issue goes back to the same worker
+   as Assigned, the worker sees the reason as the instructions, and the resident sees it on the tracking page.
 5. **Notifications (UC7):** each status change after submission (Assigned, In-progress, Resolved, Closed) queues one
    row in the `notifications` table for a report that has a contact. Deliver them with:
 
@@ -161,13 +164,14 @@ until `db/schema.sql` and `db/seed.sql` are imported again.
 ## Issue lifecycle (UC1, UC3, UC4, close)
 
 `app/src/issues.php` is the single place the lifecycle rules live: one function per transition
-(`submit_issue()`, `assign_issue()`, `update_issue_status()`, `close_issue()`), each a conditional
+(`submit_issue()`, `assign_issue()`, `update_issue_status()`, `close_issue()`, `reopen_issue()`), each a conditional
 `UPDATE ... WHERE status = <expected>`. A transition only succeeds while the issue is still in the status the
 caller expects — optimistic concurrency, Section 7.2 — so when two staff act on the same issue at once, only
 the first write succeeds and the second gets `false` back instead of silently overwriting it. Every successful
 transition also appends one row to `status_history` in the same database transaction, which is the audit trail
 (FR9). `tests/issues_test.php` checks both the happy path and every refused move (a second assignment, the
-wrong worker, skipping a step, resolving without a note, closing twice).
+wrong worker, skipping a step, resolving without a note, closing twice); `tests/reopen_test.php` checks the
+reopen step (only a Resolved issue, a reason required, back to the same worker).
 
 ### Process flow
 
@@ -198,6 +202,11 @@ flowchart TD
     L --> M{"close_issue()\nWHERE status = 'Resolved'"}
     M -- already closed --> L
     M -- ok --> N["status = Closed"]
+
+    L -- problem persists --> R{"reopen_issue()\nWHERE status = 'Resolved'\nreason required"}
+    R -- no reason or already handled --> L
+    R -- ok --> S["status = Assigned again\nsame worker, reason as instructions"]
+    S --> G
 ```
 
 ### Lifecycle states
@@ -209,6 +218,7 @@ stateDiagram-v2
     Assigned --> InProgress : update_issue_status() — assigned worker only (UC4)
     InProgress --> Resolved : update_issue_status() — assigned worker, note required
     Resolved --> Closed : close_issue() — supervisor confirms the work (FR12)
+    Resolved --> Assigned : reopen_issue(), supervisor, reason required (problem persists)
     InProgress : In-progress
 ```
 

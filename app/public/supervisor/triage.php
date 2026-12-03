@@ -2,8 +2,10 @@
 /**
  * UC3 Triage & Assign  (FR3, FR8, FR9, FR12).  Owner: Oudom Thach.
  * Supervisor reviews new issues, confirms the category, sets the priority and assigns
- * each one to a field worker, then closes issues once field staff have resolved them.
- * The lifecycle rules live in app/src/issues.php (tested by tests/issues_test.php).
+ * each one to a field worker, then closes issues once field staff have resolved them,
+ * or reopens one with a reason when the problem persists (added for Version.2, #28).
+ * The lifecycle rules live in app/src/issues.php (tested by tests/issues_test.php and
+ * tests/reopen_test.php).
  */
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../src/issues.php';
@@ -76,6 +78,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             error_log('triage.php close: ' . $ex->getMessage());
             $error = 'Sorry, we could not close the issue. Please try again.';
         }
+    } elseif ($action === 'reopen') {
+        try {
+            if (reopen_issue($pdo, $issueId, (int)$me['id'], $note)) {
+                notify_quietly($issueId, 'Assigned');
+                header('Location: /supervisor/triage.php?reopened=1');
+                exit;
+            }
+            $error = 'This issue has already been handled.';
+        } catch (InvalidArgumentException $ex) {
+            $error = $ex->getMessage();   // no reason given
+        } catch (PDOException $ex) {
+            error_log('triage.php reopen: ' . $ex->getMessage());
+            $error = 'Sorry, we could not reopen the issue. Please try again.';
+        }
     } else {
         $error = 'That action is not recognised.';
     }
@@ -109,6 +125,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <h1>Triage &amp; assign</h1>
 <?php if (isset($_GET['assigned'])): ?><p class="ok">The issue was assigned.</p><?php endif; ?>
 <?php if (isset($_GET['closed'])): ?><p class="ok">The issue was closed.</p><?php endif; ?>
+<?php if (isset($_GET['reopened'])): ?><p class="ok">The issue was reopened and sent back to its worker.</p><?php endif; ?>
 <?php if ($error): ?><p class="error"><?= e($error) ?></p><?php endif; ?>
 
 <h2>New issues (<?= count($issues) ?>)</h2>
@@ -188,6 +205,17 @@ require_once __DIR__ . '/../../includes/header.php';
       <input type="text" name="note" maxlength="255">
     </label>
     <button type="submit">Close issue</button>
+  </form>
+  <form method="post" class="form" data-submit-once
+        data-confirm="Reopen <?= e($issue['tracking_ref']) ?>? It goes back to the same worker as Assigned.">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="reopen">
+    <input type="hidden" name="issue_id" value="<?= (int)$issue['id'] ?>">
+    <label>Problem persists? Reason for reopening *
+      <input type="text" name="note" maxlength="255" required
+             placeholder="Shown to the worker and on the tracking page">
+    </label>
+    <button type="submit">Reopen issue</button>
   </form>
 <?php endforeach; ?>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
