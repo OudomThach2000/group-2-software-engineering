@@ -239,6 +239,24 @@ sequenceDiagram
     Page-->>Resident: show tracking reference + copy/track buttons
 ```
 
+## Demo 2 checks (proposal 9.2 and 9.3)
+
+The checks in `tests/demo2` use a running copy of the site over HTTP, as a browser does, and check the results in
+the database. Run them on a copy of the data and import `db/schema.sql` and `db/seed.sql` again afterwards. They
+never use the demo accounts: they make their own supervisor and field workers (`@demo2.example`) and give them a
+new random password at each run.
+
+```
+php tests/demo2/sample_issues.php                            # 500 sample issues that follow the lifecycle
+php -S localhost:8000 -t app/public                           # in a second terminal, or use XAMPP
+php tests/demo2/timing.php http://localhost:8000              # NFR5: the main pages, 20 requests each, and a 3G estimate
+php tests/demo2/reliability_run.php http://localhost:8000     # NFR4: 1,000 operations of the operational profile
+python3 tests/demo2/phone_check.py http://localhost:8000      # NFR1, NFR5: 320 px, contrast and 3G load in Chromium
+```
+
+`phone_check.py` needs Playwright (`pip install playwright`, then `python3 -m playwright install chromium`). The
+think aloud test with three people on a phone (NFR1) is described, with its record sheet, in `docs/usability-test.md`.
+
 ## How we work together (contributions)
 
 The professor tracks each member's contribution from **GitHub history**, so:
