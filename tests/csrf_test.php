@@ -101,8 +101,8 @@ session_destroy();
 
 // A forged POST must stop the request, so it runs in its own PHP process.
 $code = 'session_save_path(sys_get_temp_dir()); require ' . var_export(realpath(__DIR__ . '/../app/includes/auth.php'), true) . ';'
-      . ' $_SERVER["REQUEST_METHOD"] = "POST"; $_POST = ["csrf_token" => "forged", "action" => "close"];'
-      . ' reject_forged_post(); echo "THE PAGE WENT ON";';
+      . " \$_SERVER['REQUEST_METHOD'] = 'POST'; \$_POST = ['csrf_token' => 'forged', 'action' => 'close'];"
+      . " reject_forged_post(); echo 'THE PAGE WENT ON';";   // single quotes: on Windows escapeshellarg() turns " into spaces
 $output = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
 check('a POST with a wrong token is stopped before the page acts', false, str_contains($output, 'THE PAGE WENT ON'));
 check('...and the user is told to reload the page', true, str_contains($output, 'reload the page'));

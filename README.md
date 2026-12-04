@@ -174,8 +174,8 @@ promises, set `upload_max_filesize = 5M` in `php.ini`.
    php scripts/send_notifications.php --retry-failed   # put failed messages back in the queue first
    ```
 
-Clicking through the flow adds issues, so `dashboard_test.php` (which expects exactly the sample data) will fail
-until `db/schema.sql` and `db/seed.sql` are imported again.
+Clicking through the flow adds issues. The tests do not mind: `dashboard_test.php` loads the four sample issues
+itself inside a transaction it rolls back. Import `db/schema.sql` and `db/seed.sql` again for a clean demo.
 
 ## Issue lifecycle (UC1, UC3, UC4, close)
 

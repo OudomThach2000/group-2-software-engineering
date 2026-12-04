@@ -30,9 +30,13 @@ for LIST in "$@"; do
   git diff --quiet -- "$F" || { echo "Commit or stash your changes to $F first."; exit 1; }
   "$PHP" "$TEST" > /dev/null 2>&1 || { echo "$TEST fails on the original code. Start MySQL and reload the seed data first."; exit 1; }
 
-  ORIG=$(mktemp)
-  cp "$F" "$ORIG"
-  trap 'cp "$ORIG" "$F"; rm -f "$ORIG"' EXIT   # the file is restored even if the run is stopped
+  # SAVED keeps the file exactly as it was. ORIG is the same file with LF line endings: on
+  # Windows git checks files out with CRLF, and the mutants that span lines are written
+  # with \n, so without this they would not apply there.
+  SAVED=$(mktemp); ORIG=$(mktemp)
+  cp "$F" "$SAVED"
+  perl -pe 's/\r\n/\n/' "$F" > "$ORIG"
+  trap 'cp "$SAVED" "$F"; rm -f "$SAVED" "$ORIG"' EXIT   # the file is restored even if the run is stopped
 
   echo "== $LIST: $F, checked by $TEST"
   killed=0; total=0
@@ -51,7 +55,7 @@ for LIST in "$@"; do
     fi
   done < "$LIST"
 
-  cp "$ORIG" "$F"; rm -f "$ORIG"; trap - EXIT
+  cp "$SAVED" "$F"; rm -f "$SAVED" "$ORIG"; trap - EXIT
   echo "Mutation score: $killed of $total mutants killed"
   echo
   all_killed=$((all_killed + killed)); all_total=$((all_total + total))

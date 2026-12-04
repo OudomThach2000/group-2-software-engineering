@@ -3,10 +3,14 @@
  * UC5 View Dashboard — unit test for the dashboard queries  (FR6).  Owner: Pichponleur Pen.
  *
  * Checks count_issues_by_status(), count_issues_by_category() and
- * average_resolution_time() from app/src/dashboard.php against the sample data
- * in db/seed.sql, then checks the "no data yet" case on an empty issues table.
+ * average_resolution_time() from app/src/dashboard.php against the four sample issues
+ * of db/seed.sql, then checks the "no data yet" case on an empty issues table.
  *
- * Run from the project root, right after importing db/schema.sql and db/seed.sql:
+ * The test loads those four issues itself, inside a transaction that is rolled back at the
+ * end, so it gives the same result after issues have been added through the app (for
+ * example while rehearsing a demo) and leaves the database as it was.
+ *
+ * Run from the project root, after importing db/schema.sql and db/seed.sql once:
  *     php tests/dashboard_test.php
  * (XAMPP on macOS: /Applications/XAMPP/bin/php tests/dashboard_test.php)
  * Exit code 0 = every check passed, 1 = at least one failed.
@@ -34,6 +38,24 @@ $pdo = db();
 
 // Category names from db/seed.sql, in sort_order.
 $seedCategories = ['Streetlight', 'Road / Pothole', 'Water / Drainage', 'Waste', 'Other'];
+
+// Only the four sample issues of db/seed.sql, whatever else is in the database.
+$pdo->beginTransaction();
+try {
+$pdo->exec('DELETE FROM issues');
+$categoryIds = array_column($pdo->query('SELECT id, name_en FROM categories')->fetchAll(), 'id', 'name_en');
+$addIssue = $pdo->prepare(
+    'INSERT INTO issues (tracking_ref, category_id, description, location_text, priority, status, created_at, resolved_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+);
+foreach ([
+    ['CIR-2026-0001', 'Streetlight',      null,     'New',      '2026-09-20 18:30:00', null],
+    ['CIR-2026-0002', 'Road / Pothole',   'High',   'Assigned', '2026-09-18 09:15:00', null],
+    ['CIR-2026-0003', 'Water / Drainage', 'Medium', 'Resolved', '2026-09-10 07:00:00', '2026-09-12 13:30:00'],
+    ['CIR-2026-0004', 'Waste',            'Low',    'Closed',   '2026-09-05 10:00:00', '2026-09-06 10:00:00'],
+] as [$ref, $category, $priority, $status, $createdAt, $resolvedAt]) {
+    $addIssue->execute([$ref, $categoryIds[$category], 'Sample issue', 'Sample place', $priority, $status, $createdAt, $resolvedAt]);
+}
 
 // 1. Issues by status: the seed has one issue in every status except In-progress.
 check(
@@ -66,7 +88,8 @@ check(
 );
 
 // 6. A Resolved issue with no resolved_at date (old or damaged data) is left out of the average.
-$pdo->beginTransaction();
+//    (A savepoint, because the sample issues are already inside a transaction.)
+$pdo->exec('SAVEPOINT no_resolved_at');
 try {
     $pdo->exec("UPDATE issues SET status = 'Resolved', resolved_at = NULL WHERE tracking_ref = 'CIR-2026-0001'");
     $resolution = average_resolution_time($pdo);
@@ -76,12 +99,11 @@ try {
         [round($resolution['average_hours'], 2), $resolution['resolved_count']]
     );
 } finally {
-    $pdo->rollBack();
+    $pdo->exec('ROLLBACK TO SAVEPOINT no_resolved_at');
 }
 
-// 4. No data yet: empty the issues table inside a transaction and roll it back
-//    afterwards, so the seed data is left exactly as it was.
-$pdo->beginTransaction();
+// 4. No data yet: empty the issues table; everything is rolled back at the end.
+$pdo->exec('SAVEPOINT no_issues');
 try {
     $pdo->exec('DELETE FROM issues');
     check('no issues -> every status count is 0', array_fill_keys(ISSUE_STATUSES, 0), count_issues_by_status($pdo));
@@ -96,12 +118,14 @@ try {
         average_resolution_time($pdo)
     );
 } finally {
-    $pdo->rollBack();
+    $pdo->exec('ROLLBACK TO SAVEPOINT no_issues');
+}
+} finally {
+    $pdo->rollBack();   // the database is left exactly as it was
 }
 
 if ($failures > 0) {
-    echo "\n$failures check(s) failed.\n"
-       . "If you have added issues through the app, re-import db/schema.sql then db/seed.sql and run again.\n";
+    echo "\n$failures check(s) failed.\n";
     exit(1);
 }
 echo "\nAll checks passed.\n";
