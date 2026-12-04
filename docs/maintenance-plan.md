@@ -44,7 +44,8 @@ Community Issue Reporting System, Group 2, CSCI 841. This plan applies IEEE 1476
 |---|---|---|---|
 | Version.1 | the system shown at Demo 1 | delivered 8 October | baseline |
 | v1.1 | #9 (corrective), #11 (preventive), #12 retire migration 001, #13 owner headers | 25 October | revert the merge commits; no data changes |
-| v1.2 | #8 email activation, #10 limit on login attempts | before Demo 2 | revert, and run the reverse script of the schema change |
+| v1.2 (Version.2) | #8 email activation, #10 limit on login attempts, #28 reopen step, #30 Demo 2 checks | before Demo 2 (merged 3 December) | revert, and run the back out statements of migrations 002 and 003 |
+| next | #31 paging for Triage and the worker queue | not scheduled | revert; no data changes |
 
 For each release the lead lists the requests, agrees the content with the team (our configuration control board is the team in the group chat and the pull request reviews), checks for conflicts between requests, writes the back out plan, and tells everyone when the tag is pushed.
 
