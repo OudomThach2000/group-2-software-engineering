@@ -14,9 +14,17 @@
 /** A tracking reference looks like CIR-2026-0001. */
 const TRACKING_REF_PATTERN = '/^CIR-\d{4}-\d{4,}$/';
 
-/** The reference as the page reads it: without surrounding spaces and in upper case. */
+/**
+ * The reference as the page reads it: without surrounding spaces and in upper case.
+ * A reference copied from a page or a chat app often carries characters nobody can see
+ * (a zero-width space, a non-breaking space), and phones turn "-" into "–"; typed by hand
+ * it may have spaces for dashes. All of these are read as the plain CIR-2026-0005.
+ */
 function normalise_tracking_ref(string $ref): string
 {
+    $ref = preg_replace('/\p{Cf}/u', '', $ref) ?? $ref;                    // invisible characters
+    $ref = preg_replace('/\p{Z}/u', ' ', $ref) ?? $ref;                    // any kind of space
+    $ref = preg_replace('/(?<=\S)[\s\p{Pd}]+(?=\S)/u', '-', $ref) ?? $ref; // spaces or dashes between parts
     return strtoupper(trim($ref));
 }
 

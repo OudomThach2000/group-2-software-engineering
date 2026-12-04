@@ -82,6 +82,17 @@ foreach ($references as $ref => $accepted) {
 }
 check('a reference typed in lower case with spaces is read as CIR-2026-0003',
     'CIR-2026-0003', normalise_tracking_ref(' cir-2026-0003 '));
+$pasted = [
+    "CIR-2026-0003\u{00A0}"   => 'with a non-breaking space after it',
+    "\u{200B}CIR-2026-0003"   => 'with a zero-width space in front',
+    "CIR\u{2013}2026\u{2013}0003" => 'with long dashes',
+    'CIR 2026 0003'           => 'with spaces for dashes',
+];
+foreach ($pasted as $typed => $how) {
+    check("a reference pasted $how is read as CIR-2026-0003", 'CIR-2026-0003', normalise_tracking_ref($typed));
+}
+check('a reference with a short number is still refused after normalising',
+    false, is_valid_tracking_ref(normalise_tracking_ref('CIR-2026-5')));
 
 $pdo = db();
 $category = $pdo->query('SELECT id, name_en, name_km FROM categories ORDER BY sort_order LIMIT 1')->fetch();

@@ -1,0 +1,17 @@
+# file: app/src/photos.php
+# test: tests/photos_test.php
+P1|orientation not read from the EXIF block|s/if \(\$marker === 0xE1\) \{/if (\$marker === 0x100) {/
+P2|IPTC and other APPn segments kept|s/\(\$marker >= 0xE1 && \$marker <= 0xED\) \|\| \$marker === 0xEF \|\| //
+P3|comments kept|s/ \|\| \$marker === 0xFE\) \{/) {/
+P4|colour profile dropped|s/\$out \.= \$segment;(\s+\/\/ colour profile)/continue;$1/
+P5|data after the end of the picture kept|s/substr\(\$bytes, \$pos, \$end - \$pos\)/substr(\$bytes, \$pos)/
+P6|orientation not rebuilt|s/\(\$orientation !== null && \$orientation !== 1\) \? jpeg_orientation_segment\(\$orientation\) : ''/''/
+P7|an upright photo gets an EXIF block anyway|s/ && \$orientation !== 1\)/)/
+P8|tables between scans not stepped over|s/\$pos \+= 2 \+ unpack\('n', substr\(\$bytes, \$pos \+ 2, 2\)\)\[1\];/\$pos += 2;/
+P9|PNG text chunks kept|s/\['tEXt', 'zTXt'/['zTXt'/
+P10|PNG without an end chunk accepted|s/return null;(\s+\/\/ no IEND)/return \$out;$1/
+P11|WebP EXIF and XMP flags left set|s/& ~0x0C/& ~0x00/
+P12|WebP EXIF chunk kept|s/\$type !== 'EXIF' && //
+P13|WebP size not corrected|s/pack\('V', 4 \+ strlen\(\$body\)\)/substr(\$bytes, 4, 4)/
+P14|WebP chunk padding ignored|s/ \+ \(\$size & 1\)//
+P15|other file types accepted as they are|s/default:           return null;/default:           return \$bytes;/

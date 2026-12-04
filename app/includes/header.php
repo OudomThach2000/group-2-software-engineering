@@ -1,4 +1,14 @@
-<?php require_once __DIR__ . '/auth.php'; $u = current_user(); ?>
+<?php
+require_once __DIR__ . '/auth.php';
+$u = current_user();
+// Pages seen by a logged-in user show residents' reports and contact details: a shared or
+// public computer must not keep them, nor show them again with the Back button after
+// logging out (NFR3).
+if ($u && !headers_sent()) {
+    header('Cache-Control: no-store, private');
+    header('Pragma: no-cache');
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>

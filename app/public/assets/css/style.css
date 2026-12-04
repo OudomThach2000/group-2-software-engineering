@@ -25,6 +25,13 @@ h1 { font-size:26px; margin:0 0 12px; }
 .form button:disabled { opacity:.65; cursor:default; }
 .ok { color:#1c6b3c; } .error { color:#a33; } .muted { color:var(--muted); }
 .form .error { font-size:14px; }
+
+/* FR14: filter and sort bar above the worker's list. Wraps to a column on a phone. */
+.filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin:10px 0 6px; }
+.filters label { display:flex; flex-direction:column; gap:4px; font-size:14px; color:#333; }
+.filters select { min-height:44px; padding:8px 10px; border:1px solid #ccc; border-radius:7px; font:inherit; }
+.filters button { min-height:44px; padding:10px 16px; background:var(--brand); color:#fff; border:0; border-radius:8px; font:inherit; cursor:pointer; }
+.filters a { min-height:44px; display:inline-flex; align-items:center; }
 .site-footer { border-top:1px solid var(--line); padding:18px 16px; color:var(--muted); font-size:13px; text-align:center; }
 
 /* UC2 tracking page: status label + icon, then the history in date order. */

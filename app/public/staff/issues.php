@@ -1,13 +1,15 @@
 <?php
 /**
- * UC4 Update / Resolve Issue  (FR4, FR9, FR13).  Owner: Oudom Thach.
+ * UC4 Update / Resolve Issue  (FR4, FR9, FR13, FR14).  Owner: Oudom Thach.
  * Field staff see only the issues assigned to them, most urgent first, and move each
- * one from Assigned to In-progress to Resolved with a note.
+ * one from Assigned to In-progress to Resolved with a note. The list can be filtered by
+ * status, priority and category and sorted (FR14, app/src/worklist.php).
  * The lifecycle rules live in app/src/issues.php (tested by tests/issues_test.php).
  */
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../src/issues.php';
 require_once __DIR__ . '/../../src/notify.php';
+require_once __DIR__ . '/../../src/worklist.php';
 require_role('staff', 'supervisor');
 reject_forged_post();   // #11: a POST must carry this session's token
 
@@ -49,31 +51,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Open issues whose latest assignment is to the logged-in user, most urgent first (FR13).
-$stmt = $pdo->prepare(
-    "SELECT i.id, i.tracking_ref, c.name_en AS category, i.description, i.location_text,
-            i.photo_path, i.priority, i.status, a.assigned_at, a.note AS instructions
-       FROM issues i
-       JOIN categories c ON c.id = i.category_id
-       JOIN assignments a ON a.issue_id = i.id
-      WHERE a.id = (SELECT MAX(a2.id) FROM assignments a2 WHERE a2.issue_id = i.id)
-        AND a.assigned_to_user_id = ?
-        AND i.status IN ('Assigned', 'In-progress')
-      ORDER BY CASE i.priority
-                 WHEN 'Urgent' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 WHEN 'Low' THEN 4 ELSE 5
-               END,
-               a.assigned_at"
-);
-$stmt->execute([$me['id']]);
-$issues = $stmt->fetchAll();
+// Open issues whose latest assignment is to the logged-in user, filtered and sorted as
+// asked in the address bar; by default most urgent first (FR13, FR14).
+$filters    = normalise_worklist_filters($_GET);
+$issues     = find_assigned_issues($pdo, (int)$me['id'], $filters);
+$categories = $pdo->query('SELECT id, name_en FROM categories ORDER BY sort_order')->fetchAll();
+$filtered   = $filters['status'] !== null || $filters['priority'] !== null || $filters['category_id'] !== null;
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 <h1>My assigned issues</h1>
 <?php if (isset($_GET['updated'])): ?><p class="ok">The issue was updated.</p><?php endif; ?>
 <?php if ($error): ?><p class="error"><?= e($error) ?></p><?php endif; ?>
+<form method="get" class="filters">
+  <label>Status
+    <select name="status">
+      <option value="">All</option>
+      <?php foreach (WORKLIST_STATUSES as $s): ?>
+        <option value="<?= e($s) ?>"<?= $filters['status'] === $s ? ' selected' : '' ?>><?= e($s) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <label>Priority
+    <select name="priority">
+      <option value="">All</option>
+      <?php foreach (PRIORITIES as $p): ?>
+        <option value="<?= e($p) ?>"<?= $filters['priority'] === $p ? ' selected' : '' ?>><?= e($p) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <label>Category
+    <select name="category_id">
+      <option value="">All</option>
+      <?php foreach ($categories as $c): ?>
+        <option value="<?= (int)$c['id'] ?>"<?= $filters['category_id'] === (int)$c['id'] ? ' selected' : '' ?>><?= e($c['name_en']) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <label>Sort
+    <select name="sort">
+      <?php foreach (WORKLIST_SORT_LABELS as $key => $label): ?>
+        <option value="<?= e($key) ?>"<?= $filters['sort'] === $key ? ' selected' : '' ?>><?= e($label) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <button type="submit">Show</button>
+  <?php if ($filtered): ?><a href="/staff/issues.php">Clear filters</a><?php endif; ?>
+</form>
 <?php if (!$issues): ?>
-  <p class="muted">You have no open issues assigned to you.</p>
+  <p class="muted"><?= $filtered ? 'No open issues assigned to you match these filters.' : 'You have no open issues assigned to you.' ?></p>
 <?php endif; ?>
 <?php foreach ($issues as $issue): ?>
   <hr>
