@@ -124,6 +124,7 @@ php tests/login_limit_test.php    # #10: 5 failed logins for one email lock it f
 php tests/model_test.php          # the lifecycle model against the code, and the data invariants (docs/models.md)
 php tests/notify_integration_test.php # UC7: each status change of a real issue queues the right notification
 php tests/notify_test.php         # UC7: recipient, channel, wording, delivery, failures, retry
+php tests/reopen_test.php         # #28: only a Resolved issue reopens, with a reason, to the same worker
 php tests/session_test.php        # UC6: session cookie, timeout, log out
 php tests/tracking_test.php       # UC2: tracking reference, history in date order, no private data shown
 php tests/run_tests.php           # all of the above, each in its own process, one overall result
