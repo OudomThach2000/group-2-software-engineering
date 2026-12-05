@@ -141,6 +141,36 @@ try {
     check('a second run finds nothing to do', ['sent' => 0, 'failed' => 0],
         deliver_queued_notifications($pdo, $provider));
 
+
+    // Verify FIFO delivery order (UC7, FR5).
+    // Added by Rolando Labrador for Version 1.3.
+    $firstId = notify_status_change($byEmail, 'Assigned', $pdo);
+    $secondId = notify_status_change($byPhone, 'In-progress', $pdo);
+    $thirdId = notify_status_change($byAccount, 'Resolved', $pdo);
+
+    $deliveryOrder = [];
+
+    $fifoProvider = function (array $notification) use (&$deliveryOrder): bool {
+        $deliveryOrder[] = (int)$notification['id'];
+        return true;
+    };
+
+    check(
+        'notifications are delivered oldest first',
+        [$firstId, $secondId, $thirdId],
+        (function () use ($pdo, $fifoProvider, &$deliveryOrder) {
+            deliver_queued_notifications($pdo, $fifoProvider);
+            return $deliveryOrder;
+        })()
+    );
+
+    check(
+        'FIFO delivery leaves no queued notifications',
+        0,
+        count_notifications($pdo, 'queued')
+    );
+
+
     // 4. Retry.
     check('re-queues the two failed messages', 2, requeue_failed_notifications($pdo));
     check('respects the batch limit', ['sent' => 1, 'failed' => 0],
