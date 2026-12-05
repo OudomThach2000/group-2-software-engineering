@@ -1,0 +1,15 @@
+# file: app/src/worklist.php
+# test: tests/worklist_test.php
+W1|status filter ignored|s/'i\.status = \?'/'? IS NOT NULL'/
+W2|priority filter ignored|s/'i\.priority = \?'/'? IS NOT NULL'/
+W3|category filter ignored|s/'i\.category_id = \?'/'? IS NOT NULL'/
+W4|other workers' issues listed|s/'a\.assigned_to_user_id = \?'/'? IS NOT NULL'/
+W5|an earlier assignment counts, not only the latest|s/'a\.id = \(SELECT MAX\(a2\.id\) FROM assignments a2 WHERE a2\.issue_id = i\.id\)'/'1 = 1'/
+W6|resolved and closed issues listed|s/"i\.status IN \('Assigned', 'In-progress'\)"/"1 = 1"/
+W7|newest first sorts oldest first|s/'a\.assigned_at DESC, i\.id DESC'/'a.assigned_at, i.id'/
+W8|Urgent ranked like Low|s/WHEN 'Urgent' THEN 1/WHEN 'Urgent' THEN 4/
+W9|unknown sort falls back to oldest first|s/\? \$sort : 'priority'/? \$sort : 'oldest'/
+W10|unknown status kept|s/in_array\(\$status, WORKLIST_STATUSES, true\) \? \$status : null/\$status !== '' ? \$status : null/
+W11|unknown priority kept|s/in_array\(\$priority, PRIORITIES, true\) \? \$priority : null/\$priority !== '' ? \$priority : null/
+W12|category 0 accepted|s/\(int\)\$category > 0/(int)\$category >= 0/
+W13|a list in the address bar read as text|s/is_string\(\$query\[\$key\] \?\? null\) \? \$query\[\$key\] : ''/(string)(\$query[\$key] ?? '')/

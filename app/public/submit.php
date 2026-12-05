@@ -2,11 +2,13 @@
 /**
  * UC1 Submit Issue  (FR1, FR2, FR15, FR16).  Owner: Oudom Thach.
  * Resident submits an issue; the system stores it and returns a tracking reference.
+ * The photo is kept without its EXIF details such as the GPS position (app/src/photos.php).
  * Validation and saving live in app/src/issues.php (tested by tests/issues_test.php).
  */
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../src/issues.php';
+require_once __DIR__ . '/../src/photos.php';
 reject_forged_post();   // #11: a POST must carry this session's token
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;   // 5 MB
@@ -38,9 +40,16 @@ function save_photo(array $file): array
     if (!isset(PHOTO_TYPES[$mime])) {
         return [null, 'The photo must be a JPEG, PNG or WebP image.'];
     }
+    // Take out the GPS position and the other hidden details before keeping it (NFR3).
+    $bytes = is_uploaded_file($file['tmp_name']) ? file_get_contents($file['tmp_name']) : false;
+    $clean = $bytes === false ? null : strip_photo_metadata($bytes, $mime);
+    if ($clean === null) {
+        return [null, 'The photo could not be read. Please try another photo.'];
+    }
     // Never keep the uploaded file name; use a random one.
     $name = bin2hex(random_bytes(8)) . '.' . PHOTO_TYPES[$mime];
-    if (!move_uploaded_file($file['tmp_name'], __DIR__ . '/uploads/' . $name)) {
+    if (file_put_contents(__DIR__ . '/uploads/' . $name, $clean, LOCK_EX) !== strlen($clean)) {
+        @unlink(__DIR__ . '/uploads/' . $name);
         return [null, 'The photo could not be saved. Please try again.'];
     }
     return ['uploads/' . $name, null];
