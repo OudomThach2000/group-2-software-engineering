@@ -27,4 +27,43 @@ Each entry records when a test was run, who ran it, which commit was tested and 
 | 2026-12-04 | Pichponleur Pen (AI assisted) | bb6273e | on a fresh database (db/schema.sql, db/seed.sql): php tests/run_tests.php and bash tests/mutation/mutate.sh tests/mutation/*.txt; PHP 8.3.6 and MariaDB 10.11.14 | 13 scripts, 366 checks executed, 366 passed, 0 failed; 98 mutants in 10 lists, 98 killed; 36 seconds |
 | 2026-12-04 | Pichponleur Pen (AI assisted) | bb6273e | the Demo 2 checks on main with a local PHP server: sample_issues.php (500 issues), timing.php, reliability_run.php with 1,000 operations and phone_check.py; PHP 8.3.6 and MariaDB 10.11.14 | 7 of 7 pages meet NFR5 (Triage 2.41 s on the 3G estimate); 0 failures in 1,000 operations (13 s), invariants hold; phone check 0.32 to 2.16 s, no sideways scrolling, lowest contrast 5.2:1, report flow in 3 screens |
 
+| 2026-12-05 | Rolando Labrador (AI assisted) | 6b95c4d + local test changes | Initial notification mutation testing (UC7, FR5) on Windows/XAMPP using tests/mutation/notify.txt | 13 applied mutants, 12 killed, 1 survived (N11: reversed notification delivery order); mutation score 92.31%; one extra unapplied entry |
+| 2026-12-05 | Rolando Labrador (AI assisted) | 6b95c4d + local test changes | Added FIFO delivery regression checks to tests/notify_test.php and corrected the mutation list formatting; repeated notification mutation testing | 13 of 13 mutants killed, 0 survived, 0 unapplied; mutation score 100% |
+| 2026-12-05 | Rolando Labrador (AI assisted) | 6b95c4d + local test changes | php tests/run_tests.php on Windows/XAMPP with PHP 8.0.30, after notification test improvements | All 15 test scripts passed; no remaining changes to app/src/notify.php |
+
 Defects found and logged in GitHub Issues: #6 sample data (closed), #7 priority column (closed), #8 register page reveals registered emails (closed in v1.2, pull request #27), #9 misleading message when MySQL is down (closed in v1.1), #10 no limit on login attempts (closed in v1.2, pull request #27), #11 no anti forgery token, and logout works with a plain link (closed in v1.1), #31 Triage page and worker queue too heavy on 3G with 5,000 issues (open, deferred to the next release).
+
+
+## Notification mutation testing improvement (planned v1.3)
+
+Date: 5 December 2026
+Contributor: Rolando Labrador (AI assisted)
+Use case: UC7 - Notify Resident
+Functional requirement: FR5
+Branch: rolando-v1.3-findings
+
+Final project-wide mutation testing on Windows/XAMPP resulted in 139 of 139 mutants killed (100%), including all 13 notification mutants. Git verification confirmed that the application source code was restored after mutation testing. These results apply to the development branch for planned v1.3 and not the original v1.2 release tag.
+
+### Finding
+
+The initial notification mutation testing identified a gap in the existing unit tests. Mutation N11 reversed the notification delivery order from oldest-first to newest-first, but the original tests continued to pass. Although the tests verified delivery counts, notification status, and retry behavior, they did not explicitly verify the order of delivery.
+
+### Corrective action
+
+Added a FIFO (First-In, First-Out) regression test to tests/notify_test.php. The test creates three notifications, records their actual delivery order through a simulated provider, and compares the observed order with the expected notification identifiers. An additional assertion verifies that no queued notifications remain after successful delivery.
+
+Created tests/mutation/notify.txt with 13 mutation scenarios covering notification channels, recipient selection, message accuracy, queue status, batch limits, exception handling, delivery timestamps, retry behavior, delivery order, and input validation.
+
+### Verification results
+
+| Metric | Before improvement | After improvement |
+|---|---:|---:|
+| Applied notification mutants | 13 | 13 |
+| Mutants killed | 12 | 13 |
+| Mutants survived | 1 | 0 |
+| Unapplied entries | 1 | 0 |
+| Mutation score | 92.31% | 100% |
+
+All 15 project test scripts passed after the improvement. The production notification service remained unchanged, and Git confirmed that the mutation runner restored app/src/notify.php.
+
+The results demonstrate improved detection of notification delivery-order defects and stronger regression coverage for UC7. The mutation score applies to the 13 selected notification mutations and does not establish the absence of all possible defects.

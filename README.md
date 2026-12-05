@@ -123,7 +123,7 @@ php tests/issues_test.php         # UC1/UC3/UC4: submit, triage, start, resolve,
 php tests/login_limit_test.php    # #10: 5 failed logins for one email lock it for 15 minutes
 php tests/model_test.php          # the lifecycle model against the code, and the data invariants (docs/models.md)
 php tests/notify_integration_test.php # UC7: each status change of a real issue queues the right notification
-php tests/notify_test.php         # UC7: recipient, channel, wording, delivery, failures, retry
+php tests/notify_test.php # UC7: recipient, channel, wording, FIFO delivery order, failures, retry
 php tests/photos_test.php         # UC1, NFR3: GPS and other hidden photo details removed before saving
 php tests/reopen_test.php         # #28: only a Resolved issue reopens, with a reason, to the same worker
 php tests/session_test.php        # UC6: session cookie, timeout, log out
@@ -136,6 +136,22 @@ Each check prints `PASS` or `FAIL`; the script exits with code 1 if any check fa
 The scripts that write to the database run inside a transaction that is rolled back, so they leave the data unchanged.
 Mutation testing (`bash tests/mutation/mutate.sh tests/mutation/*.txt`) plants one fault at a time from the lists in
 `tests/mutation` and checks that the tests catch every one.
+
+Notification mutation testing (UC7, FR5) covers 13 fault scenarios in the notification service, including recipient selection, channel selection, message accuracy, queue status, FIFO delivery order, batch limits, delivery failures, timestamps, retry behavior, and input validation.
+
+Run the notification mutation tests separately:
+
+```bash
+bash tests/mutation/mutate.sh tests/mutation/notify.txt
+```
+
+On Windows with XAMPP, run the following command from PowerShell:
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" -c "PHP=/c/xampp/php/php.exe bash tests/mutation/mutate.sh tests/mutation/notify.txt"
+```
+
+The notification mutation testing improvement for planned v1.3 achieved 13 of 13 mutants killed (100%), with no surviving or unapplied mutants. The FIFO regression test and mutation list detailed findings are recorded in `docs/test-log.md`.
 
 On GitHub, every pull request to `main` and every push to `main` runs the same checks on a clean machine with
 PHP 8.2 and MariaDB 10.11 (`.github/workflows/quality.yml`): `php -l` on every PHP file, every test script on a

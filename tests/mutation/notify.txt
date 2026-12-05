@@ -1,0 +1,15 @@
+# file: app/src/notify.php
+# test: tests/notify_test.php
+N1|email and SMS channels reversed|s/\? 'email' : 'sms'/\? 'sms' : 'email'/
+N2|delivery batch limit ignored|s/bindValue\(1, \$limit, PDO::PARAM_INT\)/bindValue(1, 50, PDO::PARAM_INT)/
+N3|provider exception treated as successful delivery|s/\$delivered = false;/\$delivered = true;/
+N4|successful delivery recorded as failed|s/\$delivered \? 'sent' : 'failed'/\$delivered ? 'failed' : 'sent'/g
+N5|successful delivery timestamp omitted|s/\$delivered \? date\('Y-m-d H:i:s'\) : null/null/
+N6|failed notifications not requeued|s/SET status = 'queued' WHERE status = 'failed'/SET status = 'queued' WHERE status = 'sent'/
+N7|queued notifications not selected for delivery|s/WHERE status = 'queued'\n/WHERE status = 'failed'\n/
+N8|account email preferred over submitted contact|s/\$issue\['reporter_contact'\] \?: \$issue\['account_email'\]/\$issue['account_email'] ?: \$issue['reporter_contact']/
+N9|notification message uses incorrect tracking reference|s/\$trackingRef, \$status, STATUS_MESSAGES/'INVALID-REF', \$status, STATUS_MESSAGES/
+N10|new notifications incorrectly marked as sent|s/VALUES \(\?, \?, \?, \?, 'queued'\)/VALUES (?, ?, ?, ?, 'sent')/
+N11|newest notifications delivered first|s/ORDER BY id/ORDER BY id DESC/
+N12|missing recipient check disabled|s/if \(\$recipient === ''\)/if (false)/
+N13|unknown status validation disabled|s/if \(!isset\(STATUS_MESSAGES\[\$newStatus\]\)\)/if (false)/
