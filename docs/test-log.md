@@ -67,3 +67,7 @@ Created tests/mutation/notify.txt with 13 mutation scenarios covering notificati
 All 15 project test scripts passed after the improvement. The production notification service remained unchanged, and Git confirmed that the mutation runner restored app/src/notify.php.
 
 The results demonstrate improved detection of notification delivery-order defects and stronger regression coverage for UC7. The mutation score applies to the 13 selected notification mutations and does not establish the absence of all possible defects.
+
+### Individual submission branch verification
+
+On 5 December 2026, commit 8c4f36c on rolando-notification-tests was tested separately from the Windows compatibility fixes. Twelve of thirteen notification mutations applied successfully, and all twelve were killed. N7 did not apply, possibly because of Windows CRLF line endings. No applied mutants survived. Git confirmed that no application source changes remained. Full mutation verification is pending GitHub Actions on Linux.
